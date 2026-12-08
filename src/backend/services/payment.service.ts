@@ -44,7 +44,7 @@ export interface PaymentService {
   processSuccessfulPayment(paymentId: string, transactionId: string, rawPayload?: Record<string, unknown>): Promise<Result<Payment, AppError>>;
   processFailedPayment(paymentId: string, reason?: string, rawPayload?: Record<string, unknown>): Promise<Result<Payment, AppError>>;
   logPaymentEvent(paymentId: string, eventType: string, payload: Record<string, unknown>): Promise<Result<PaymentEvent, AppError>>;
-  handleWebhook(payload: Record<string, unknown>, signature: string): Promise<Result<boolean, AppError>>;
+  handleWebhook(payload: Record<string, unknown>, signature: string, rawBodyText?: string): Promise<Result<boolean, AppError>>;
 }
 
 export class PaymentServiceImpl implements PaymentService {
@@ -121,7 +121,12 @@ export class PaymentServiceImpl implements PaymentService {
     }
 
     try {
-      const isValid = this.computeHmacHex(secret, `${dto.razorpay_order_id}|${dto.razorpay_payment_id}`) === dto.razorpay_signature;
+      const expected = Buffer.from(
+        this.computeHmacHex(secret, `${dto.razorpay_order_id}|${dto.razorpay_payment_id}`)
+      );
+      const received = Buffer.from(String(dto.razorpay_signature ?? ''));
+      // Timing-safe comparison so response time cannot leak how much of a guess matched.
+      const isValid = expected.length === received.length && timingSafeEqual(expected, received);
 
       if (!isValid) {
         logger.warn(`[PaymentService.verifySignature] Signature mismatch for order ${dto.razorpay_order_id}`);
@@ -287,14 +292,23 @@ export class PaymentServiceImpl implements PaymentService {
     }
   }
 
-  public async handleWebhook(payload: Record<string, unknown>, signature: string): Promise<Result<boolean, AppError>> {
+  /**
+   * @param rawBodyText The exact request body text Razorpay sent. Pass it so the
+   *   signature is checked against the bytes Razorpay signed. If omitted, the
+   *   parsed payload is re-serialised, which can differ from the original.
+   */
+  public async handleWebhook(
+    payload: Record<string, unknown>,
+    signature: string,
+    rawBodyText?: string
+  ): Promise<Result<boolean, AppError>> {
     logger.info('[PaymentService.handleWebhook] Webhook received from Razorpay');
 
     if (!signature) {
       return failure(new ValidationError('Missing webhook signature'));
     }
 
-    const signatureCheck = await this.verifyWebhookSignature(payload, signature);
+    const signatureCheck = await this.verifyWebhookSignature(payload, signature, rawBodyText);
     if (!signatureCheck.success) return signatureCheck;
 
     const event = (payload.event as string) || 'payment.event';
@@ -366,19 +380,24 @@ export class PaymentServiceImpl implements PaymentService {
   }
 
   /**
-   * Verifies the Razorpay webhook signature against RAZORPAY_WEBHOOK_SECRET (when configured).
+   * Verifies the Razorpay webhook signature against RAZORPAY_WEBHOOK_SECRET.
    * Uses a timing-safe comparison to avoid leaking signature validity via timing.
    * SECURITY: Rejects webhooks if secret is not configured or is a placeholder.
+   * The signature is checked against the exact raw body text when it is provided.
    */
-  private async verifyWebhookSignature(payload: Record<string, unknown>, signature: string): Promise<Result<true, AppError>> {
+  private async verifyWebhookSignature(
+    payload: Record<string, unknown>,
+    signature: string,
+    rawBodyText?: string
+  ): Promise<Result<true, AppError>> {
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
     if (!webhookSecret || webhookSecret.startsWith('REPLACE_ME')) {
       logger.error('[PaymentService.handleWebhook] RAZORPAY_WEBHOOK_SECRET not configured - rejecting webhook for security');
       return failure(new ValidationError('Webhook signature verification not configured - webhook rejected'));
     }
 
-    const rawBody = JSON.stringify(payload);
-    const expectedSignature = this.computeHmacHex(webhookSecret, rawBody);
+    const bodyToVerify = rawBodyText ?? JSON.stringify(payload);
+    const expectedSignature = this.computeHmacHex(webhookSecret, bodyToVerify);
 
     const sigBuffer = Buffer.from(signature);
     const expectedBuffer = Buffer.from(expectedSignature);
