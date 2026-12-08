@@ -2,8 +2,52 @@ import { NextResponse } from 'next/server';
 import { getAdminClient } from '@/src/backend/config/supabase.config';
 import { createErrorResponse } from '@/src/backend/types/api-response.types';
 
+// A real shopper types their email once or twice. Anything far above that is
+// someone checking which emails have bought from the store.
+const MAX_REQUESTS = 20;
+const WINDOW_SECONDS = 600;
+
+function getClientIp(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) return forwarded.split(',')[0].trim();
+  return request.headers.get('x-real-ip')?.trim() || 'unknown';
+}
+
 export async function POST(request: Request) {
   try {
+    const client = getAdminClient();
+
+    /* === Rate limit per IP (atomic counter in the database) === */
+    const { data: limitData, error: limitError } = await client.rpc(
+      'check_and_increment_rate_limit',
+      {
+        p_key: `ip:${getClientIp(request)}`,
+        p_route: 'orders-check-email',
+        p_max_requests: MAX_REQUESTS,
+        p_window_seconds: WINDOW_SECONDS,
+      }
+    );
+
+    if (limitError) {
+      // Fail open so a limiter problem never blocks checkout, but log it.
+      console.error('Email check: rate limit call failed:', limitError);
+    } else {
+      const row = Array.isArray(limitData) ? limitData[0] : limitData;
+      if (row && row.allowed === false) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Too many requests. Please try again later.',
+            errorDetails: { code: 'RATE_LIMITED', message: 'Too many requests. Please try again later.' },
+          },
+          {
+            status: 429,
+            headers: { 'Retry-After': String(row.reset_seconds ?? WINDOW_SECONDS) },
+          }
+        );
+      }
+    }
+
     const body = await request.json().catch(() => ({}));
     const { email } = body;
 
@@ -17,9 +61,7 @@ export async function POST(request: Request) {
     // Normalize email: trim and lowercase
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Check if any order exists with confirmed successful payment
-    // Only consider returning customers if they have payment_status = 'paid'
-    const client = getAdminClient();
+    // Only a confirmed paid order counts as a returning customer
     const { data, error } = await client
       .from('orders')
       .select('id')
@@ -35,7 +77,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const hasOrders = data && data.length > 0;
+    const hasOrders = !!data && data.length > 0;
 
     return NextResponse.json({
       success: true,
