@@ -69,23 +69,6 @@ export async function POST(request) {
       .limit(1)
       .maybeSingle();
 
-    /* A phone number that belongs to a DIFFERENT account is never reused. */
-    if (!byEmail) {
-      const { data: byPhone } = await supabaseAdmin
-        .from('profiles')
-        .select('id')
-        .eq('phone', normalizedPhone)
-        .limit(1)
-        .maybeSingle();
-
-      if (byPhone) {
-        return NextResponse.json(
-          { error: 'An account with this email or phone already exists.' },
-          { status: 409 }
-        );
-      }
-    }
-
     let userId;
 
     if (byEmail) {
@@ -93,7 +76,7 @@ export async function POST(request) {
 
       if (existingAuthUser?.user?.email_confirmed_at) {
         return NextResponse.json(
-          { error: 'An account with this email or phone already exists.' },
+          { error: 'An account with this email already exists.' },
           { status: 409 }
         );
       }
