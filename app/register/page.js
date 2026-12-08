@@ -52,8 +52,9 @@ function RegisterForm() {
 
       const result = await res.json();
 
-      if (!res.ok) {
+            if (!res.ok) {
         setError(result.error || 'Something went wrong. Please try again.');
+        if (result.emailFailed) setStep(2);
         return;
       }
 
@@ -71,8 +72,9 @@ function RegisterForm() {
     setError('');
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: {
+            options: {
         redirectTo: `${window.location.origin}/auth/callback`,
+        queryParams: { prompt: 'select_account' },
       },
     });
     if (error) {
@@ -128,7 +130,7 @@ function RegisterForm() {
         return;
       }
 
-      router.push('/');
+      router.push(result.auto_login === false ? '/login' : '/');
     } catch (err) {
       console.error('Verify error:', err);
       setError('Something went wrong. Please try again.');
@@ -139,12 +141,16 @@ function RegisterForm() {
 
   const handleResend = async () => {
     setError('');
-    try {
-      await fetch('/api/auth/resend-otp', {
+        try {
+      const res = await fetch('/api/auth/resend-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: form.email, purpose: 'register' }),
       });
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}));
+        setError(result.error || 'Could not resend code. Please try again.');
+      }
     } catch (err) {
       console.error('Resend error:', err);
       setError('Could not resend code. Please try again.');

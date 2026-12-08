@@ -3,7 +3,7 @@ import { ServiceTokens } from '@/src/backend/providers/container.provider';
 import { CouponService } from '@/src/backend/services/coupon.service';
 import { getAuthUserContext, handleServiceResult } from '@/src/backend/utils/route-helper.util';
 import { createErrorResponse } from '@/src/backend/types/api-response.types';
-
+import { rateLimit } from '@/src/backend/utils/rate-limit.util';
 /**
  * Public endpoint to validate and calculate discount for a coupon code
  * POST /api/coupons/validate
@@ -11,6 +11,8 @@ import { createErrorResponse } from '@/src/backend/types/api-response.types';
  */
 export async function POST(request: Request) {
   try {
+        const limited = await rateLimit(request, 'coupons-validate', 20, 600);
+    if (limited) return limited;
     const body = await request.json().catch(() => ({}));
     const { code, cart_total } = body;
 

@@ -2,16 +2,19 @@ import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
-// Live site address. Used only in production, because some hosts show an
-// internal address in request.url instead of the real domain.
-const PROD_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://windiafoods.com';
-
-// In development, redirect back to wherever the request came from (localhost).
+// Where to send the user after sign-in.
+// Set NEXT_PUBLIC_SITE_URL in Vercel (e.g. your live domain) so redirects never
+// depend on an internal host address. If it is not set, fall back to the
+// address the request actually came from. There is no domain written in code.
 function getSiteUrl(request) {
-  if (process.env.NODE_ENV !== 'production') {
-    return new URL(request.url).origin;
+  const configured = process.env.NEXT_PUBLIC_SITE_URL;
+  if (process.env.NODE_ENV === 'production' && configured) {
+    return configured;
   }
-  return PROD_SITE_URL;
+  if (process.env.NODE_ENV === 'production') {
+    console.warn('[auth/callback] NEXT_PUBLIC_SITE_URL is not set; using the request origin');
+  }
+  return new URL(request.url).origin;
 }
 
 export async function GET(request) {
@@ -22,7 +25,9 @@ export async function GET(request) {
 
   // Allow only a local path, not a different website.
   const next =
-    requestedNext.startsWith('/') && !requestedNext.startsWith('//')
+    requestedNext.startsWith('/') &&
+    !requestedNext.startsWith('//') &&
+    !requestedNext.startsWith('/\\')
       ? requestedNext
       : '/';
 
@@ -38,6 +43,7 @@ export async function GET(request) {
       if (user) {
         const supabaseAdmin = createSupabaseAdminClient();
 
+        // ignoreDuplicates: an existing profile (and its role) is never overwritten.
         await supabaseAdmin.from('profiles').upsert(
           {
             id: user.id,

@@ -4,11 +4,39 @@ import { generateOtp, getOtpExpiry } from '@/lib/auth/otp';
 import { sendOtpEmail } from '@/lib/email/sendOtpEmail';
 
 const RESEND_COOLDOWN_SECONDS = 30;
+// Without a cap, an attacker could keep requesting fresh codes (each one resets
+// the wrong-guess counter) and brute-force the 6 digits over time.
+const MAX_SENDS_PER_HOUR = 5;
+const ALLOWED_PURPOSES = ['register', 'reset_password'];
 
 export async function POST(request) {
   try {
     const { email, purpose } = await request.json();
+
+    if (!email || typeof email !== 'string') {
+      return NextResponse.json({ error: 'Email is required.' }, { status: 400 });
+    }
+    if (!ALLOWED_PURPOSES.includes(purpose)) {
+      return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
+    }
+
     const supabaseAdmin = createSupabaseAdminClient();
+
+    /* === Hourly cap per email + purpose === */
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count: sentLastHour } = await supabaseAdmin
+      .from('otp_verifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('email', email)
+      .eq('purpose', purpose)
+      .gte('created_at', since);
+
+    if ((sentLastHour ?? 0) >= MAX_SENDS_PER_HOUR) {
+      return NextResponse.json(
+        { error: 'Too many codes requested. Please try again in an hour.' },
+        { status: 429 }
+      );
+    }
 
     /* === Cooldown: block spamming resend === */
     const { data: last } = await supabaseAdmin
@@ -42,8 +70,9 @@ export async function POST(request) {
       userId = profile?.id ?? null;
     }
 
-    if (!userId) {
-      return NextResponse.json({ error: 'No account found for this email.' }, { status: 404 });
+        if (!userId) {
+      // Same answer as a real send, so this can't be used to find which emails exist
+      return NextResponse.json({ success: true });
     }
 
     const otp = generateOtp();

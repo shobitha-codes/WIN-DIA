@@ -12,6 +12,11 @@ const TAGLINES = [
   'Nourish, Naturally',
 ];
 
+function getSafeNext() {
+  const next = new URLSearchParams(window.location.search).get('next') || '/';
+  return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/';
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -48,11 +53,7 @@ export default function LoginPage() {
 
       const result = await res.json();
 
-      if (!res.ok) {
-        if (result.accountNotFound) {
-          router.push(`/register?email=${encodeURIComponent(email)}`);
-          return;
-        }
+           if (!res.ok) {
         setError(result.error || 'Invalid email or password.');
         return;
       }
@@ -77,7 +78,7 @@ export default function LoginPage() {
         // If the role check fails, fall back to the normal storefront redirect below.
       }
 
-      router.push('/');
+      router.push(getSafeNext());
     } catch (err) {
       console.error('Login error:', err);
       setError('Something went wrong. Please try again.');

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
-const PROTECTED_PREFIXES = ['/profile'];
+const PROTECTED_PREFIXES = ['/profile', '/admin'];
 const GUEST_ONLY_PATHS = ['/login', '/register'];
 
 function isProtectedPath(path) {
@@ -49,9 +49,11 @@ export async function middleware(request) {
 }
 
 export const config = {
-  matcher: [
+   matcher: [
     '/profile',
     '/profile/:path*',
+    '/admin',
+    '/admin/:path*',
     '/login',
     '/register',
   ],
