@@ -1,12 +1,18 @@
 // hooks/useAuth.js
 // Global auth state using Supabase
 // Wrap your app: <AuthProvider>{children}</AuthProvider>
+//
+// NOTE: `isAdmin` here only controls what the UI shows. Real protection is the
+// server: every /api/admin/* route and the /admin layout re-check the role
+// from the profiles table.
 
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { supabase } from "@/src/frontend/lib/supabase/client";
 
 const AuthContext = createContext(null);
+
+const LOGIN_PATH = "/login";
 
 // Safe JSON reader: returns null instead of throwing on empty or invalid bodies
 async function readJson(res) {
@@ -52,9 +58,13 @@ export function AuthProvider({ children }) {
       checkAdmin(session?.access_token ?? null);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
       setToken(session?.access_token ?? null);
+      // The role does not change when a token refreshes, and the first session
+      // is handled by getSession above. Re-checking on those events made the
+      // admin state flicker to "unchecked" in the middle of a session.
+      if (event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") return;
       checkAdmin(session?.access_token ?? null);
     });
 
@@ -90,12 +100,13 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    const userId = user?.id;
     await fetch("/api/auth/logout", { method: "POST" });
     await supabase.auth.signOut();
     // Clear cart/wishlist from localStorage to prevent data leaking to next user
-    if (user?.id) {
-      localStorage.removeItem(`cartItems_${user.id}`);
-      localStorage.removeItem(`wishlistItems_${user.id}`);
+    if (userId) {
+      localStorage.removeItem(`cartItems_${userId}`);
+      localStorage.removeItem(`wishlistItems_${userId}`);
     }
     // Also clear legacy un-keyed entries
     localStorage.removeItem("cartItems");
@@ -105,26 +116,31 @@ export function AuthProvider({ children }) {
     setIsAdmin(false);
   };
 
-  // useCallback keeps authFetch stable between renders, so effects that
-  // depend on it don't re-run (and re-fetch) on every render.
-  const authFetch = useCallback((url, options = {}) => {
-    // If no token, redirect to login instead of making the request
-    if (!token) {
-      if (typeof window !== 'undefined') {
-        window.location.href = '/login';
+  // Reads the session at call time, so the token is always the freshest one
+  // (auto-refreshed by Supabase) and a call made right after page load does not
+  // see a stale "no token yet" state. The function identity is stable, so
+  // effects that depend on it run once instead of on every token change.
+  const authFetch = useCallback(async (url, options = {}) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const accessToken = session?.access_token;
+
+    if (!accessToken) {
+      if (typeof window !== "undefined") {
+        const next = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `${LOGIN_PATH}?next=${next}`;
       }
-      return Promise.reject(new Error('Not authenticated'));
+      throw new Error("Not authenticated");
     }
-    
+
     return fetch(url, {
       ...options,
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${accessToken}`,
         ...options.headers,
       },
     });
-  }, [token]);
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, token, loading, login, register, logout, authFetch, isAdmin, adminChecked }}>

@@ -44,7 +44,7 @@ function formatDate(dateStr) {
 }
 
 // ─── Packing Slip Generator (Receipt size - 80mm thermal printer format) ────
-
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function generateShippingLabel(order) {
   const addr = order.shipping_address || {};
   const orderDate = new Date(order.created_at).toLocaleDateString("en-GB", {

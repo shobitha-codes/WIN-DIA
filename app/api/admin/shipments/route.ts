@@ -6,6 +6,7 @@ import { getAdminUserContext, handleServiceResult } from '@/src/backend/utils/ro
 import { createErrorResponse } from '@/src/backend/types/api-response.types';
 import { getAdminClient } from '@/src/backend/config/supabase.config';
 import { getShippingProvider } from '@/src/backend/lib/shipping';
+import { BundlePricing } from '@/src/backend/constants/bundle-pricing.constants';
 
 export const runtime = 'nodejs';
 
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
         qty: item.qty,
         price: item.price,
         product_id: item.product_id,
-        net_weight_grams: item.net_weight_grams || 200,
+        net_weight_grams: item.net_weight_grams || BundlePricing.BUNDLE_WEIGHT_GRAMS,
       })),
       totalPrice: order.total_price,
       paymentMethod: order.payment_method,

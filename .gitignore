@@ -67,3 +67,5 @@ GUEST_CHECKOUT_REQUIREMENTS.md/
  supabase/migrations/20260820_update_payment_status_for_cod.sql/
         supabase/migrations/20260824_fix_tracking_token_nullable.sql/
 backups/
+
+auth-review*.txt

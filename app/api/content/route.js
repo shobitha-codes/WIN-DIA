@@ -1,5 +1,5 @@
-import { supabaseAdmin } from "@/backend/lib/supabase-admin";
-import { errorResponse, successResponse } from "@/backend/lib/security";
+import { supabaseAdmin } from "@/src/frontend/lib/supabase-admin";
+import { errorResponse, successResponse } from "@/src/frontend/lib/security";
 
 // This handler takes no dynamic inputs (no headers/cookies/searchParams), so
 // Next.js could otherwise statically cache it at build time. Force dynamic

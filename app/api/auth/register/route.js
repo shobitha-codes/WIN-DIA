@@ -44,13 +44,12 @@ export async function POST(request) {
     // We only need the server client later, to establish a session ourselves
     // once OTP succeeds (that already happens in verify-otp/route.js).
     const supabaseAdmin = createSupabaseAdminClient();
-
+    
     /* === Check for an existing profile with this email or phone === */
-    const { data: existingProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('id')
-      .or(`email.eq.${email},phone.eq.${normalizedPhone}`)
-      .maybeSingle();
+       /* === Check for an existing profile with this email or phone === */
+    const { data: byEmail } = await supabaseAdmin.from('profiles').select('id').eq('email', email).limit(1).maybeSingle();
+    const { data: byPhone } = byEmail ? { data: null } : await supabaseAdmin.from('profiles').select('id').eq('phone', normalizedPhone).limit(1).maybeSingle();
+    const existingProfile = byEmail || byPhone;
 
     let userId;
 

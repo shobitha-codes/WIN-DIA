@@ -3,6 +3,15 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/src/frontend/lib/supabase/client';
 
+// Only allow a path on this site. Blocks "https://evil.com", "//evil.com",
+// "/\evil.com" and "javascript:..." which would otherwise run in this page.
+function safeNextPath(value) {
+  if (typeof value !== 'string') return '/';
+  if (!value.startsWith('/')) return '/';
+  if (value.startsWith('//') || value.startsWith('/\\')) return '/';
+  return value;
+}
+
 export default function AuthCallbackPage() {
   const [message, setMessage] = useState('Finishing Google sign in...');
 
@@ -12,7 +21,7 @@ export default function AuthCallbackPage() {
     async function finishAuth() {
       const params = new URLSearchParams(window.location.search);
       const providerError = params.get('error_description') || params.get('error');
-      const next = params.get('next') || '/';
+      const next = safeNextPath(params.get('next'));
 
       if (providerError) {
         window.location.replace(`/login?error=auth_failed&message=${encodeURIComponent(providerError)}`);
