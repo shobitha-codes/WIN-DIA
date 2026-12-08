@@ -1,21 +1,12 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getDtdcTracking } from '../../../../src/backend/lib/dtdc-tracking';
+import { rateLimit } from '@/src/backend/utils/rate-limit.util';
 
 export const dynamic = 'force-dynamic';
 
 // Best-effort rate limit (per server instance) to slow down guessing.
-const hits = new Map<string, { count: number; reset: number }>();
-function isLimited(ip: string) {
-  const now = Date.now();
-  const rec = hits.get(ip);
-  if (!rec || rec.reset < now) {
-    hits.set(ip, { count: 1, reset: now + 10 * 60 * 1000 });
-    return false;
-  }
-  rec.count += 1;
-  return rec.count > 10;
-}
+
 
 const last10 = (v: unknown) => String(v ?? '').replace(/\D/g, '').slice(-10);
 
@@ -28,10 +19,8 @@ function getAddress(order: any): any {
 }
 
 export async function POST(req: Request) {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  if (isLimited(ip)) {
-    return NextResponse.json({ error: 'Too many attempts. Please try again in a few minutes.' }, { status: 429 });
-  }
+    const limited = await rateLimit(req, 'track-lookup', 10, 600);
+  if (limited) return limited;
 
   const body = await req.json().catch(() => ({}));
   const orderNumber = String(body.orderNumber ?? '').trim().replace(/^#/, '');

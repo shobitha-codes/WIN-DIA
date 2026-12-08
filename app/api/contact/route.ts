@@ -3,7 +3,7 @@ import { container, ServiceTokens } from '@/src/backend/providers/container.prov
 import { ContactService } from '@/src/backend/services/contact.service';
 import { getAdminUserContext, handleServiceResult } from '@/src/backend/utils/route-helper.util';
 import { createErrorResponse } from '@/src/backend/types/api-response.types';
-
+import { rateLimit } from '@/src/backend/utils/rate-limit.util';
 function handleUnexpectedError(err: any) {
   return NextResponse.json(
     createErrorResponse('INTERNAL_SERVER_ERROR', err.message || 'An unexpected error occurred'),
@@ -13,6 +13,8 @@ function handleUnexpectedError(err: any) {
 
 export async function POST(request: Request) {
   try {
+        const limited = await rateLimit(request, 'contact-submit', 5, 3600);
+    if (limited) return limited;
     const body = await request.json().catch(() => ({}));
     const contactService = container.resolve<ContactService>(ServiceTokens.ContactService);
     const result = await contactService.submitMessage(body);
