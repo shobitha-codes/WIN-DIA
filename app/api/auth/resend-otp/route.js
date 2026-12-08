@@ -70,8 +70,9 @@ export async function POST(request) {
       userId = profile?.id ?? null;
     }
 
-    if (!userId) {
-      return NextResponse.json({ error: 'No account found for this email.' }, { status: 404 });
+        if (!userId) {
+      // Same answer as a real send, so this can't be used to find which emails exist
+      return NextResponse.json({ success: true });
     }
 
     const otp = generateOtp();
