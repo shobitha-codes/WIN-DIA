@@ -1,9 +1,14 @@
+import { randomInt } from 'crypto';
+
 export const OTP_EXPIRY_MINUTES = 10;
 export const MAX_OTP_ATTEMPTS = 5;
+export const OTP_LENGTH = 4;
 
-/* === Generates a 4-digit numeric OTP === */
+/* === Generates a numeric OTP using a cryptographically secure source === */
 export function generateOtp() {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  const min = 10 ** (OTP_LENGTH - 1);
+  const max = 10 ** OTP_LENGTH;
+  return randomInt(min, max).toString();
 }
 
 export function getOtpExpiry() {
