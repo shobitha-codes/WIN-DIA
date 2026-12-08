@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { generateOtp, getOtpExpiry } from '@/lib/auth/otp';
 import { sendOtpEmail } from '@/lib/email/sendOtpEmail';
@@ -7,55 +6,90 @@ import { sendOtpEmail } from '@/lib/email/sendOtpEmail';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Indian mobile numbers: exactly 10 digits, starting with 6-9.
 const PHONE_REGEX = /^[6-9]\d{9}$/;
-// Must contain at least one letter AND at least one digit, 8+ characters.
 const PASSWORD_HAS_LETTER = /[A-Za-z]/;
 const PASSWORD_HAS_DIGIT = /\d/;
 
+const MAX_NAME_LENGTH = 100;
+// Every call issues a fresh code with a fresh guess counter, so cap them.
+const MAX_SENDS_PER_HOUR = 5;
+
 export async function POST(request) {
   try {
-    const { full_name, email, phone, password } = await request.json();
+    const body = await request.json();
+    const { full_name, email, phone, password } = body ?? {};
 
     /* === Basic input validation === */
-    if (!full_name?.trim()) {
+    if (typeof full_name !== 'string' || !full_name.trim()) {
       return NextResponse.json({ error: 'Full name is required.' }, { status: 400 });
     }
-    if (!email || !EMAIL_REGEX.test(email)) {
+    if (full_name.trim().length > MAX_NAME_LENGTH) {
+      return NextResponse.json({ error: 'Name is too long.' }, { status: 400 });
+    }
+    if (typeof email !== 'string' || !EMAIL_REGEX.test(email)) {
       return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
     }
-    const normalizedPhone = (phone || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+    const normalizedPhone = String(phone ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
     if (!PHONE_REGEX.test(normalizedPhone)) {
       return NextResponse.json({ error: 'Enter a valid 10-digit mobile number.' }, { status: 400 });
     }
-    if (!password || password.length < 8) {
+    if (typeof password !== 'string' || password.length < 8) {
       return NextResponse.json({ error: 'Password must be at least 8 characters.' }, { status: 400 });
     }
     if (!PASSWORD_HAS_LETTER.test(password) || !PASSWORD_HAS_DIGIT.test(password)) {
       return NextResponse.json({ error: 'Password must contain both letters and numbers.' }, { status: 400 });
     }
 
-    // TODO: add rate limiting per IP/email (e.g. Upstash Ratelimit) to prevent
-    // this route being spammed to trigger repeated OTP emails.
+    const cleanName = full_name.trim();
 
-    // NOTE: we intentionally do NOT use createSupabaseServerClient() for account
-    // creation below. That client is bound to request/response cookies, so if
-    // the Supabase project has "Confirm email" disabled, a client-side signUp()
-    // call auto-confirms the user AND writes a live session into the browser's
-    // cookies immediately — logging the user in before OTP verification ever runs.
-    // We only need the server client later, to establish a session ourselves
-    // once OTP succeeds (that already happens in verify-otp/route.js).
+    // NOTE: admin client is used on purpose. admin.createUser() never touches
+    // request cookies, so no session is created before OTP verification.
     const supabaseAdmin = createSupabaseAdminClient();
-    
-    /* === Check for an existing profile with this email or phone === */
-       /* === Check for an existing profile with this email or phone === */
-    const { data: byEmail } = await supabaseAdmin.from('profiles').select('id').eq('email', email).limit(1).maybeSingle();
-    const { data: byPhone } = byEmail ? { data: null } : await supabaseAdmin.from('profiles').select('id').eq('phone', normalizedPhone).limit(1).maybeSingle();
-    const existingProfile = byEmail || byPhone;
+
+    /* === Cap how many codes can be issued per email per hour === */
+    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count: sentLastHour } = await supabaseAdmin
+      .from('otp_verifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('email', email)
+      .eq('purpose', 'register')
+      .gte('created_at', since);
+
+    if ((sentLastHour ?? 0) >= MAX_SENDS_PER_HOUR) {
+      return NextResponse.json(
+        { error: 'Too many attempts. Please try again in an hour.' },
+        { status: 429 }
+      );
+    }
+
+    /* === Existing profile with this email? (exact match, no filter strings) === */
+    const { data: byEmail } = await supabaseAdmin
+      .from('profiles')
+      .select('id')
+      .eq('email', email)
+      .limit(1)
+      .maybeSingle();
+
+    /* A phone number that belongs to a DIFFERENT account is never reused. */
+    if (!byEmail) {
+      const { data: byPhone } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('phone', normalizedPhone)
+        .limit(1)
+        .maybeSingle();
+
+      if (byPhone) {
+        return NextResponse.json(
+          { error: 'An account with this email or phone already exists.' },
+          { status: 409 }
+        );
+      }
+    }
 
     let userId;
 
-    if (existingProfile) {
-      /* === Profile exists — check if that auth account was ever confirmed === */
-      const { data: existingAuthUser } = await supabaseAdmin.auth.admin.getUserById(existingProfile.id);
+    if (byEmail) {
+      const { data: existingAuthUser } = await supabaseAdmin.auth.admin.getUserById(byEmail.id);
 
       if (existingAuthUser?.user?.email_confirmed_at) {
         return NextResponse.json(
@@ -64,14 +98,10 @@ export async function POST(request) {
         );
       }
 
-      userId = existingProfile.id;
+      userId = byEmail.id;
       await supabaseAdmin.auth.admin.updateUserById(userId, { password });
     } else {
-      /* === No profile row — try a fresh signup via the ADMIN API ===
-         admin.createUser() never touches request cookies, so no session
-         is created here. email_confirm is explicitly false: the account
-         stays unconfirmed (and therefore unable to log in) until the OTP
-         step calls updateUserById({ email_confirm: true }). */
+      /* === No profile row: fresh signup via the ADMIN API (stays unconfirmed until OTP) === */
       const { data: createData, error: createError } = await supabaseAdmin.auth.admin.createUser({
         email,
         password,
@@ -85,24 +115,21 @@ export async function POST(request) {
           createError.code === 'user_already_exists';
 
         if (!isDuplicateError) {
-          return NextResponse.json({ error: createError.message }, { status: 400 });
+          console.error('Register: createUser failed:', createError);
+          return NextResponse.json(
+            { error: 'Could not create the account. Please try again.' },
+            { status: 400 }
+          );
         }
 
         const { data: listData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
         const orphanedUser = listData?.users?.find((u) => u.email === email);
 
-        if (orphanedUser) {
-          if (orphanedUser.email_confirmed_at) {
-            return NextResponse.json(
-              { error: 'An account with this email already exists.' },
-              { status: 409 }
-            );
-          }
-          /* === Unconfirmed orphan — reuse it, no profile row exists yet === */
+        if (orphanedUser && !orphanedUser.email_confirmed_at) {
+          /* === Unconfirmed orphan: reuse it, no profile row exists yet === */
           userId = orphanedUser.id;
           await supabaseAdmin.auth.admin.updateUserById(userId, { password });
         } else {
-          /* === Shouldn't normally happen, but fail safely if it does === */
           return NextResponse.json(
             { error: 'An account with this email already exists.' },
             { status: 409 }
@@ -113,16 +140,29 @@ export async function POST(request) {
       }
     }
 
-    /* === Create/update the profile row === */
+    if (!userId) {
+      return NextResponse.json(
+        { error: 'Could not create the account. Please try again.' },
+        { status: 400 }
+      );
+    }
+
+    /* === Create/update the profile row ===
+       The role is never sent here: new rows get the database default and an
+       existing row's role is left untouched. */
     const { error: profileError } = await supabaseAdmin
       .from('profiles')
       .upsert(
-        { id: userId, full_name, email, phone: normalizedPhone },
+        { id: userId, full_name: cleanName, email, phone: normalizedPhone },
         { onConflict: 'id' }
       );
 
     if (profileError) {
-      return NextResponse.json({ error: profileError.message }, { status: 400 });
+      console.error('Register: profile upsert failed:', profileError);
+      return NextResponse.json(
+        { error: 'Could not create the account. Please try again.' },
+        { status: 400 }
+      );
     }
 
     /* === Generate + store OTP === */
@@ -137,13 +177,15 @@ export async function POST(request) {
     });
 
     if (otpError) {
-      return NextResponse.json({ error: otpError.message }, { status: 400 });
+      console.error('Register: OTP insert failed:', otpError);
+      return NextResponse.json(
+        { error: 'Could not start verification. Please try again.' },
+        { status: 400 }
+      );
     }
 
-    /* === Send the OTP email. The account/profile/OTP row are already saved
-       at this point, so an email failure here must NOT look like the whole
-       registration failed — that leaves a half-created account with no way
-       for the user to get a code. Report it clearly instead. === */
+    /* === Send the OTP email. The account and code are already saved, so a
+       failure here is reported separately instead of as a failed signup. === */
     try {
       await sendOtpEmail({ to: email, otp, purpose: 'register' });
     } catch (emailErr) {
@@ -165,7 +207,7 @@ export async function POST(request) {
   } catch (err) {
     console.error('Register route error:', err);
     return NextResponse.json(
-      { error: (err && err.message) || 'Something went wrong. Please try again.' },
+      { error: 'Something went wrong. Please try again.' },
       { status: 500 }
     );
   }
