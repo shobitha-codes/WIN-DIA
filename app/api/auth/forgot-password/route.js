@@ -25,9 +25,11 @@ export async function POST(request) {
       .eq('email', email)
       .maybeSingle();
 
-    if (!profile) {
-      // Don't reveal whether the email exists
-      return NextResponse.json({ success: true });
+        if (!profile) {
+      return NextResponse.json(
+        { error: 'No account found with this email. Please sign up first.' },
+        { status: 404 }
+      );
     }
 
     /* === Rate limit (answers look the same as success, nothing is leaked) === */
@@ -47,8 +49,10 @@ export async function POST(request) {
       sentLastHour >= MAX_SENDS_PER_HOUR ||
       (lastSentAt && Date.now() - lastSentAt < RESEND_COOLDOWN_SECONDS * 1000)
     ) {
-      console.warn('[forgot-password] rate limited');
-      return NextResponse.json({ success: true });
+            return NextResponse.json(
+        { error: 'Please wait a minute before requesting another code, or try again in an hour.' },
+        { status: 429 }
+      );
     }
 
     /* === Invalidate older unused reset codes (kept for the hourly count) === */

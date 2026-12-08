@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { rateLimit } from '@/src/backend/utils/rate-limit.util';
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MINUTES = 15;
 
 export async function POST(request) {
   try {
+        const limited = await rateLimit(request, 'auth-login', 30, 600);
+    if (limited) return limited;
     const { email, password } = await request.json();
 
     if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
@@ -23,8 +26,11 @@ export async function POST(request) {
       .maybeSingle();
 
     /* Same answer whether or not the account exists, so emails can't be probed. */
-    if (!profile) {
-      return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
+        if (!profile) {
+      return NextResponse.json(
+        { error: 'No account found with this email. Please sign up first.', accountNotFound: true },
+        { status: 404 }
+      );
     }
 
     /* === Lockout check === */

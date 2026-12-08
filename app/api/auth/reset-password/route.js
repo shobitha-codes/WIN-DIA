@@ -71,7 +71,7 @@ export async function POST(request) {
 
     const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
       record.user_id,
-      { password: new_password }
+      { password: new_password, email_confirm: true }
     );
 
     if (updateError) {
