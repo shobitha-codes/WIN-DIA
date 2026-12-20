@@ -3,14 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
+import { TAGLINES } from '@/src/frontend/lib/authConstants';
 import styles from './login.module.css';
-
-const TAGLINES = [
-  'Naturally Fibre-Rich',
-  'Rooted in Purity',
-  'Crafted for Wellness',
-  'Nourish, Naturally',
-];
 
 function getSafeNext() {
   const next = new URLSearchParams(window.location.search).get('next') || '/';
