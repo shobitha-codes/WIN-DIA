@@ -9,21 +9,11 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { supabase } from "@/src/frontend/lib/supabase/client";
+import { readJson } from "@/src/frontend/lib/fetchUtils";
 
 const AuthContext = createContext(null);
 
 const LOGIN_PATH = "/login";
-
-// Safe JSON reader: returns null instead of throwing on empty or invalid bodies
-async function readJson(res) {
-  try {
-    const text = await res.text();
-    if (!text) return null;
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
 
 export function AuthProvider({ children }) {
   const [user, setUser]       = useState(null);

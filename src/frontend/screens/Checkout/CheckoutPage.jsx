@@ -17,7 +17,8 @@ import { trackAddPaymentInfo } from "@/src/frontend/lib/tracking/events";
 import { useAuth } from "@/src/frontend/hooks/useAuth";
 import { validateAddress } from "@/src/frontend/lib/validation";
 import { STATES } from "@/src/frontend/lib/indianStates";
-import { rememberOrder, readJson, LOCAL_ADDRESS_KEY } from "@/src/frontend/lib/checkoutUtils";
+import { rememberOrder, LOCAL_ADDRESS_KEY } from "@/src/frontend/lib/checkoutUtils";
+import { readJson } from "@/src/frontend/lib/fetchUtils";
 import { loadRazorpay } from "@/src/frontend/lib/razorpayLoader";
 import styles from "./CheckoutPage.module.css";
 
