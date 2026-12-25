@@ -48,6 +48,9 @@ import recognition3 from './recognition-3.jpeg';
 import recognition4 from './recognition-4.jpeg';
 import recognition5 from './recognition-5.jpeg';
 import recognition6 from './recognition-6.jpeg';
+import iso22000 from './iso-22000.jpg';
+import iso14001 from './iso-14001.jpg';
+import iso9001 from './iso-9001.jpg';
 
 import heroBg2 from './Hero-bg2.png';
 import productHero1 from './product-hero-1.png';
@@ -820,6 +823,33 @@ function Testimonials() {
   { title: 'APEDA BHARATI Programme', subtitle: 'Export Enablement & Global Market Readiness', description: 'Kalpavristi Coco Foods Pvt. Ltd. successfully participated in Cohort 1 of APEDA’s BHARATI Export Enablement Acceleration Programme, gaining valuable insights into export opportunities and global market readiness.', image: recognition4.src, bgImage: heroBg2.src, blogUrl: 'https://www.linkedin.com/in/g-tejaswini-281a7b340/', organization: 'APEDA — BHARATI Export Enablement Acceleration Programme' },
   { title: 'APEDA BHARATI Programme', subtitle: 'Export Enablement & Global Market Readiness', description: 'As part of the APEDA BHARATI programme, Kalpavristi Coco Foods Pvt. Ltd. engaged with experts, industry leaders, and fellow innovators to understand the evolving agri-food export ecosystem and opportunities for Indian food brands.', image: recognition5.src, bgImage: heroBg2.src, blogUrl: 'https://www.linkedin.com/in/g-tejaswini-281a7b340/', organization: 'APEDA — BHARATI Export Enablement Acceleration Programme' },
   { title: 'APEDA BHARATI Programme', subtitle: 'Export Enablement & Global Market Readiness', description: 'Successfully completing the programme marked an important step in our journey towards taking innovative Indian food products to international markets. The experience strengthened our focus on export readiness and our vision of bringing products from Bharat to the world.', image: recognition6.src, bgImage: heroBg2.src, blogUrl: 'https://www.linkedin.com/in/g-tejaswini-281a7b340/', organization: 'APEDA — BHARATI Export Enablement Acceleration Programme' },
+    {
+    title: 'ISO 22000:2018',
+    subtitle: 'Food Safety Management System',
+    description: 'Kalpavristi Coco Foods (OPC) Private Limited has received ISO 22000:2018 certification from Optimum Certifications Inc. for its food safety management system, covering the processing and manufacturing of coconut and grain mill products, ready-to-eat savouries, Indian snacks and cereals products.',
+    image: iso22000.src,
+    bgImage: heroBg2.src,
+    blogUrl: 'https://www.ocicert.com',
+    organization: 'Optimum Certifications Inc.'
+  },
+  {
+    title: 'ISO 14001:2015',
+    subtitle: 'Environmental Management System',
+    description: 'Kalpavristi Coco Foods (OPC) Private Limited has received ISO 14001:2015 certification from Optimum Certifications Inc., recognizing its environmental management system for its food processing and manufacturing activities.',
+    image: iso14001.src,
+    bgImage: heroBg2.src,
+    blogUrl: 'https://www.ocicert.com',
+    organization: 'Optimum Certifications Inc.'
+  },
+  {
+    title: 'ISO 9001:2015',
+    subtitle: 'Quality Management System',
+    description: 'Kalpavristi Coco Foods (OPC) Private Limited has received ISO 9001:2015 certification from Optimum Certifications Inc., recognizing its quality management system for the processing and manufacturing of coconut and grain mill products, ready-to-eat savouries, Indian snacks and cereals products.',
+    image: iso9001.src,
+    bgImage: heroBg2.src,
+    blogUrl: 'https://www.ocicert.com',
+    organization: 'Optimum Certifications Inc.'
+  },
 ];
 
 
